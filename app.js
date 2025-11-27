@@ -3,6 +3,10 @@ const path = require("path");
 const app = express();
 const port = 3000;
 
+const sequelize = require("./database");
+const Projeto = require("./models/projeto");
+const Disciplina = require("./models/disciplina");
+
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
 
@@ -23,18 +27,15 @@ let disciplinas = [
 
 let projetos = [
   {
-    id: 1,
     titulo: "API - Exportação e Importação SP",
-    descricao:
-      "Aplicação web para análise dos dados de exportação e importação do Estado de São Paulo.",
+    descricao: "Aplicação web para análise dos dados de exportação e importação do Estado de São Paulo.",
     link: "https://github.com/Templasan/DSM---Projeto-de-API-1-Semestre",
     concluido: true,
   },
   {
-    id: 2,
     titulo: "Plataforma Integrada de Gestão",
     descricao: "Proposta de Plataforma Integrada para Gestão Administrativa.",
-    link: "#",
+    link: "https://github.com/gustasvos/kingfisher-fatec-api.git",
     concluido: false,
   },
 ];
@@ -55,12 +56,26 @@ app.get("/sobre", (req, res) => {
   res.render("pages/sobre", { estudante });
 });
 
-app.get("/disciplinas", (req, res) => {
-  res.render("pages/disciplinas", { disciplinas });
+app.get("/disciplinas", async (req, res) => {
+  const lista = await Disciplina.findAll();
+  res.render("pages/disciplinas", { disciplinas: lista });
 });
 
-app.get("/projetos", (req, res) => {
-  res.render("pages/projetos", { projetos });
+app.get("/projetos", async (req, res) => {
+  const lista = await Projeto.findAll();
+  res.render("pages/projetos", { projetos: lista });
+});
+
+app.post("/projetos", async (req, res) => {
+  const { titulo, descricao, link } = req.body;
+  await Projeto.create({ titulo, descricao, link });
+  res.redirect("/projetos");
+});
+
+app.post("/projetos/:id/concluir", async (req, res) => {
+  const { id } = req.params;
+  await Projeto.update({ concluido: true }, { where: { id } });
+  res.redirect("/projetos");
 });
 
 app.get("/contato", (req, res) => {
@@ -72,61 +87,25 @@ app.get("/contato", (req, res) => {
   res.render("pages/contato", { contato });
 });
 
-app.get("/dashboard", (req, res) => {
-  const stats = {
-    totalDisciplinas: disciplinas.length,
-    projetosConcluidos: projetos.filter((p) => p.concluido).length,
-    tecnologias,
-  };
-  res.render("pages/dashboard", { stats });
+app.get("/dashboard", async (req, res) => {
+  const totalDisciplinas = await Disciplina.count();
+  const projetosConcluidos = await Projeto.count({ where: { concluido: true } });
+
+  res.render("pages/dashboard", {
+    stats: {
+      totalDisciplinas,
+      projetosConcluidos,
+      tecnologias,
+    }
+  });
 });
 
-app.post("/projetos", (req, res) => {
-  const { titulo, descricao, link } = req.body;
-  const novoProjeto = {
-    id: projetos.length + 1,
-    titulo,
-    descricao,
-    link,
-    concluido: false,
-  };
-  projetos.push(novoProjeto);
-  res.redirect("/projetos");
-});
-
-app.post("/projetos/:id/concluir", (req, res) => {
-  const id = parseInt(req.params.id);
-  const projeto = projetos.find((p) => p.id === id);
-  if (projeto) projeto.concluido = true;
-  res.redirect("/projetos");
-});
-
-app.put("/projetos/:id", (req, res) => {
-  const id = parseInt(req.params.id);
-  const projeto = projetos.find((p) => p.id === id);
-  if (projeto) {
-    const { titulo, descricao, link, concluido } = req.body;
-    if (titulo) projeto.titulo = titulo;
-    if (descricao) projeto.descricao = descricao;
-    if (link) projeto.link = link;
-    if (concluido !== undefined) projeto.concluido = concluido;
-    res.json({ message: "Projeto atualizado", projeto });
-  } else {
-    res.status(404).json({ message: "Projeto não encontrado" });
-  }
-});
-
-app.delete("/projetos/:id", (req, res) => {
-  const id = parseInt(req.params.id);
-  const index = projetos.findIndex((p) => p.id === id);
-  if (index !== -1) {
-    projetos.splice(index, 1);
-    res.json({ message: "Projeto deletado" });
-  } else {
-    res.status(404).json({ message: "Projeto não encontrado" });
-  }
-});
-
-app.listen(port, () => {
-  console.log(`Servidor rodando em http://localhost:${port}`);
-});
+sequelize
+  .sync()
+  .then(() => {
+    console.log("Banco sincronizado!");
+    app.listen(port, () =>
+      console.log(`Servidor rodando em http://localhost:${port}`)
+    );
+  })
+  .catch((err) => console.error("Erro ao conectar no MySQL:", err));
